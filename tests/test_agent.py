@@ -19,6 +19,13 @@ from app.agent import (
 )
 
 BASE_TOOLS = {"search_materials"}
+RESTORED_TOOLS = {
+    "search_glossary",
+    "get_lecture_summary",
+    "make_quiz",
+    "get_learning_log_context",
+    "save_learning_log",
+}
 
 
 def _parts(result, kind):
@@ -33,6 +40,7 @@ def test_base_tools_are_registered_and_called(monkeypatch):
 
     offered = {t.name for t in model.last_model_request_parameters.function_tools}
     assert BASE_TOOLS <= offered  # 演習でツールを足しても壊れないよう「含む」で判定
+    assert RESTORED_TOOLS <= offered
 
     called = {p.tool_name for p in _parts(result, ToolCallPart)}
     assert BASE_TOOLS <= called
@@ -188,4 +196,56 @@ def test_learning_log_is_not_saved_when_approval_is_denied(tmp_path, monkeypatch
         )
 
     assert isinstance(completed.output, str)
+    assert not list(tools.LEARNING_LOG_DIR.glob("*.md"))
+
+
+def test_learning_log_approval_is_denied_when_input_is_closed(tmp_path, monkeypatch):
+    from app import tools
+
+    monkeypatch.setattr(tools, "LEARNING_LOG_DIR", tmp_path / "learning_log")
+    with agent.override(model=TestModel(call_tools=["save_learning_log"])):
+        pending = agent.run_sync("学習記録を保存して")
+
+    def closed_input(_):
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", closed_input)
+    deferred_results = request_tool_approvals(pending.output)
+    with agent.override(model=TestModel(call_tools=[])):
+        completed = agent.run_sync(
+            message_history=pending.all_messages(),
+            deferred_tool_results=deferred_results,
+        )
+
+    assert isinstance(completed.output, str)
+    assert not list(tools.LEARNING_LOG_DIR.glob("*.md"))
+
+
+def test_main_does_not_retry_save_fallback_after_tool_approval_is_denied(
+    tmp_path, monkeypatch
+):
+    import sys
+
+    from app import agent as agent_module
+    from app import tools
+
+    monkeypatch.setattr(tools, "LEARNING_LOG_DIR", tmp_path / "learning_log")
+    model = TestModel(call_tools=["save_learning_log"])
+    monkeypatch.setattr(agent_module, "build_model", lambda: model)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["app.agent", "今回の学習記録を保存してください"],
+    )
+    prompts = []
+
+    def deny(prompt):
+        prompts.append(prompt)
+        model.call_tools = []
+        return "n"
+
+    monkeypatch.setattr("builtins.input", deny)
+    agent_module.main()
+
+    assert prompts == ["実行を承認しますか？ [y/N]: "]
     assert not list(tools.LEARNING_LOG_DIR.glob("*.md"))
