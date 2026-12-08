@@ -170,7 +170,7 @@
   - Bedrock へ復元：`Plan: 1 to add, 1 to change, 1 to destroy.`。Bedrock ポリシーを再作成し、Gemini ポリシーを削除、Lambda のコードと環境変数を復元した。apply は 1 added, 1 changed, 1 destroyed。
   - 復元後の `model_id` は `us.amazon.nova-lite-v1:0`。Lambda 直接呼び出しに成功し、`terraform plan` は `No changes.`。
 - 片付け時の注意：
-  - Secrets Manager のシークレットは Terraform 管理外のため、Bedrock に戻したあとも残っている。AWS を使い終えるとき、problem.md の手順に従って削除する。削除するまでは約 $0.40/月の料金がかかる。
+  - Secrets Manager のシークレットは Terraform 管理外のため、Bedrock に戻したあとも残る。片付け時に `--force-delete-without-recovery` を指定して削除した。
 
 ### 発展2の記録
 
@@ -182,6 +182,22 @@
 <!-- 宿題まで書き終え、もう AWS を使わないと決めたときに片付けて、この欄を書いて push します。
      期限を過ぎても発展を続ける場合は「後で行う」を選んで予定の時期を書き、片付けたらこの欄を書き直して push します。 -->
 
-- 片付けの状況：後で行う（予定の時期：発展2を行うか、AWS の利用を終えるとき）
-- `terraform destroy` の最後の行：
-- state 用のバケットの削除（`delete-state-bucket.sh` の最後の行。バケット名に含まれるアカウント ID は伏せます）：
+- 片付けの状況：完了（2026-12-08）
+- `terraform destroy` の最後の行：`Destroy complete! Resources: 36 destroyed.`
+- Gemini API キー：Terraform 管理外の `simplechat/gemini-api-key` を削除した（`--force-delete-without-recovery`）。
+- state 用バケット：
+  - `delete-state-bucket.sh` の最後の行：`バケット simplechat-tfstate-<ACCOUNT_ID>-us-east-1 を削除しました。`
+  - Versions 26 件、DeleteMarkers 16 件を削除してからバケットを削除した。
+- AWS CLI での残存確認（AWS マネジメントコンソールでの目視確認は未実施）：
+
+| 確認対象 | 結果 |
+|---|---|
+| アプリ用 S3 バケット | なし |
+| CloudFront ディストリビューション | なし |
+| Lambda 関数 | なし |
+| API Gateway REST API | なし |
+| Cognito ユーザープール | なし |
+| CloudWatch Logs グループ | なし |
+| Gemini API キーのシークレット | なし |
+
+- Codespace：この `answer.md` を保存・確認した後に停止する（手順 4）。
